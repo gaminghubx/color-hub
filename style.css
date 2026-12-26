@@ -65,6 +65,7 @@ ol b{float:right;color:var(--gold)}
 .stats h2{color:var(--gold)}
 footer{text-align:center;color:var(--muted);padding:18px;font-size:.78rem}
 @media(max-width:480px){h2{font-size:1.8rem}.stats{grid-template-columns:1fr}}
-.wa-help{position:fixed;right:16px;bottom:16px;z-index:20;padding:12px 18px;border-radius:30px;background:#25d366;color:#fff;font-weight:700;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.tg-help{position:fixed;right:16px;bottom:72px;z-index:20;padding:12px 18px;border-radius:30px;background:#229ed9;color:#fff;font-weight:700;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+
 
 
