@@ -71,8 +71,20 @@ function dot(n) {
   return colorsOf(n).map(c => `<i class="dot ${c}"></i>`).join('');
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+
+// ---------- Levels: based on total coins played ----------
+const LEVELS = [
+  { n: 1, name: 'Beginner', need: 0 },
+  { n: 2, name: 'Silver', need: 90 },
+  { n: 3, name: 'Gold', need: 300 },
+  { n: 4, name: 'Diamond', need: 1000 }
+];
+function levelOf(played) {
+  let cur = LEVELS[0];
+  for (const l of LEVELS) if ((played || 0) >= l.need) cur = l;
+  const next = LEVELS.find(l => l.n === cur.n + 1) || null;
+  return { cur, next };
+}
+
 // Telegram link shown to players from Level 2 (Silver). Replace with your own link.
 const TELEGRAM_LINK = 'https://t.me/TUMHARA_USERNAME';
-
-
-
