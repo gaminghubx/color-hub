@@ -1,68 +1,90 @@
-const $ = id => document.getElementById(id);
-let isAdmin = sessionStorage.getItem('cp_admin') === '1';
+import { auth, db, OWNER_EMAIL, START_COINS, dot, esc, authError } from './firebase.js';
+import { signInWithEmailAndPassword, signOut, onAuthStateChanged, sendEmailVerification } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, query, orderBy, limit, increment } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-function showLogin() {
-  const first = !settings().adminHash;
-  $('lTitle').textContent = first ? 'Create Admin Password' : 'Admin Login';
-  $('lBtn').textContent = first ? 'Save Password' : 'Login';
-}
+const $ = id => document.getElementById(id);
+let usersList = [], emails = {}, bets = [], results = [], admins = new Set(), unsubs = [], owner = false;
+const view = id => ['login', 'verify', 'panel'].forEach(x => $(x).classList.toggle('hide', x !== id));
 
 $('lForm').onsubmit = async e => {
   e.preventDefault();
-  const s = settings(), h = await hash($('lPass').value);
-  if (!s.adminHash) { s.adminHash = h; DB.set('settings', s); }
-  else if (s.adminHash !== h) return $('lMsg').textContent = 'Wrong password.';
-  isAdmin = true; sessionStorage.setItem('cp_admin', '1'); show();
+  $('lMsg').textContent = 'Please wait...';
+  try { await signInWithEmailAndPassword(auth, $('lEmail').value.trim().toLowerCase(), $('lPass').value); $('lMsg').textContent = ''; }
+  catch (err) { $('lMsg').textContent = authError(err.code); }
 };
-$('out').onclick = () => { isAdmin = false; sessionStorage.removeItem('cp_admin'); show(); };
-
-$('roundSec').onchange = e => {
-  settle();
-  const s = settings(); s.roundSec = Number(e.target.value); DB.set('settings', s); render();
+$('out').onclick = $('vOut').onclick = () => signOut(auth);
+$('vSend').onclick = async () => {
+  try { await sendEmailVerification(auth.currentUser); $('vMsg').textContent = 'Email sent. Open it, click the link, then press "I have verified".'; }
+  catch (err) { $('vMsg').textContent = authError(err.code); }
 };
+$('vDone').onclick = async () => { await auth.currentUser.reload(); start(auth.currentUser); };
 
-function act(email, what) {
-  const u = users(); if (!u[email]) return;
+onAuthStateChanged(auth, start);
+
+async function start(user) {
+  unsubs.forEach(u => u()); unsubs = [];
+  if (!user) return view('login');
+  owner = (user.email || '').toLowerCase() === OWNER_EMAIL;
+  if (owner && !user.emailVerified) { $('vEmail').textContent = user.email; return view('verify'); }
+  let ok = owner;
+  if (!ok) { try { ok = (await getDoc(doc(db, 'admins', user.uid))).exists(); } catch { ok = false; } }
+  if (!ok) { $('lMsg').textContent = 'This account is not an admin.'; signOut(auth); return; }
+  view('panel');
+  if (owner) unsubs.push(onSnapshot(collection(db, 'admins'), s => { admins = new Set(s.docs.map(d => d.id)); render(); }, () => {}));
+  const err = e => { $('pMsg').textContent = 'Database error: ' + e.code + '. Check the Firestore rules.'; };
+  unsubs.push(onSnapshot(collection(db, 'users'), s => { usersList = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err));
+  unsubs.push(onSnapshot(collection(db, 'emails'), s => { emails = Object.fromEntries(s.docs.map(d => [d.id, d.data().email])); render(); }, err));
+  unsubs.push(onSnapshot(query(collection(db, 'bets'), orderBy('time', 'desc'), limit(500)), s => { bets = s.docs.map(d => d.data()); render(); }, err));
+  unsubs.push(onSnapshot(query(collection(db, 'results'), orderBy('created', 'desc'), limit(15)), s => { results = s.docs.map(d => d.data()); render(); }, err));
+  unsubs.push(onSnapshot(doc(db, 'config', 'settings'), s => { $('roundSec').value = String(s.data()?.roundSec || 30); }, err));
+}
+
+$('roundSec').onchange = e => setDoc(doc(db, 'config', 'settings'), { roundSec: Number(e.target.value) }).catch(err);
+const err = e => alert('Failed: ' + e.code);
+
+async function act(id, what) {
+  const ref = doc(db, 'users', id), u = usersList.find(x => x.id === id);
+  if (!u) return;
   if (what === 'add') {
-    const n = Math.floor(Number(document.querySelector(`[data-add="${CSS.escape(email)}"]`).value));
+    const n = Math.floor(Number(document.querySelector(`[data-add="${id}"]`).value));
     if (!(n > 0)) return alert('Enter coins to add.');
-    u[email].coins += n;
+    return updateDoc(ref, { coins: increment(n) }).catch(err);
   }
-  if (what === 'reset') u[email].coins = START_COINS;
-  if (what === 'block') u[email].blocked = !u[email].blocked;
-  if (what === 'delete') { if (!confirm('Delete ' + email + '?')) return; delete u[email]; }
-  saveUsers(u); render();
+  if (what === 'reset') return updateDoc(ref, { coins: START_COINS }).catch(err);
+  if (what === 'block') return updateDoc(ref, { blocked: !u.blocked }).catch(err);
+  if (what === 'admin') {
+    if (admins.has(id)) { if (confirm('Remove admin rights from ' + (emails[id] || u.name) + '?')) await deleteDoc(doc(db, 'admins', id)).catch(err); }
+    else if (confirm('Make ' + (emails[id] || u.name) + ' an admin? They will see all users and can change coins.')) await setDoc(doc(db, 'admins', id), { email: emails[id] || '' }).catch(err);
+    return;
+  }
+  if (what === 'delete' && confirm('Delete ' + (emails[id] || u.name) + '?')) {
+    await deleteDoc(ref).catch(err); await deleteDoc(doc(db, 'emails', id)).catch(() => {});
+  }
 }
 
 function render() {
-  settle();
-  const u = users(), bets = DB.get('bets', []);
-  $('sUsers').textContent = Object.keys(u).length;
-  $('sBets').textContent = bets.length;
-  $('sCoins').textContent = Object.values(u).reduce((a, x) => a + x.coins, 0);
-  $('roundSec').value = settings().roundSec;
-
-  $('uList').innerHTML = Object.entries(u).map(([email, x]) => `<tr class="${x.blocked ? 'blocked' : ''}">
-    <td>${esc(x.name)}</td><td>${esc(email)}</td><td>${x.coins}</td>
-    <td><input type="number" min="1" style="width:70px" data-add="${esc(email)}"> <button data-e="${esc(email)}" data-w="add">Add</button></td>
-    <td><button data-e="${esc(email)}" data-w="block">${x.blocked ? 'Unblock' : 'Block'}</button>
-        <button data-e="${esc(email)}" data-w="reset">Reset to ${START_COINS}</button>
-        <button data-e="${esc(email)}" data-w="delete">Delete</button></td></tr>`).join('')
-    || '<tr><td colspan="5">No users yet.</td></tr>';
+  $('sUsers').textContent = usersList.length;
+  $('sBets').textContent = bets.length + (bets.length === 500 ? '+' : '');
+  $('sCoins').textContent = usersList.reduce((a, x) => a + (x.coins || 0), 0);
+  const q = $('search').value.trim().toLowerCase();
+  // Don't redraw the table while the admin is typing coins in it.
+  if (!document.activeElement?.closest?.('#uList')) $('uList').innerHTML = usersList
+    .filter(x => !q || (x.name || '').toLowerCase().includes(q) || (emails[x.id] || '').includes(q))
+    .sort((a, b) => (b.joined?.toMillis?.() || 0) - (a.joined?.toMillis?.() || 0))
+    .map(x => `<tr class="${x.blocked ? 'blocked' : ''}">
+      <td>${esc(x.name)}</td><td>${esc(emails[x.id] || '-')}</td><td>${x.coins}</td><td>${x.played || 0}</td>
+      <td><input type="number" min="1" style="width:70px" data-add="${x.id}"> <button data-e="${x.id}" data-w="add">Add</button></td>
+      <td><button data-e="${x.id}" data-w="block">${x.blocked ? 'Unblock' : 'Block'}</button>
+          <button data-e="${x.id}" data-w="reset">Reset to ${START_COINS}</button>
+          <button data-e="${x.id}" data-w="delete">Delete</button>
+          ${owner ? `<button data-e="${x.id}" data-w="admin">${admins.has(x.id) ? 'Remove admin' : 'Make admin'}</button>` : ''}
+          ${admins.has(x.id) ? '<small> · admin</small>' : ''}</td></tr>`).join('')
+    || '<tr><td colspan="6">No users yet.</td></tr>';
   document.querySelectorAll('#uList button').forEach(b => b.onclick = () => act(b.dataset.e, b.dataset.w));
-
-  $('rList').innerHTML = recentResults(15).map(r => {
-    const rb = bets.filter(b => b.key === r.key);
-    return `<tr><td>${r.key.split(':')[1]}</td><td><b>${r.n}</b> ${dot(r.n)}</td><td>${new Set(rb.map(b => b.user)).size}</td>
+  $('rList').innerHTML = results.map(r => {
+    const rb = bets.filter(b => b.s === r.s && b.p === r.p);
+    return `<tr><td>${r.p}</td><td><b>${r.n}</b> ${dot(r.n)}</td><td>${new Set(rb.map(b => b.uid)).size}</td>
       <td>${rb.reduce((a, b) => a + b.amt, 0)}</td><td>${rb.reduce((a, b) => a + (b.win || 0), 0)}</td></tr>`;
   }).join('');
 }
-
-function show() {
-  $('login').classList.toggle('hide', isAdmin);
-  $('panel').classList.toggle('hide', !isAdmin);
-  if (isAdmin) render(); else showLogin();
-}
-setInterval(() => { if (isAdmin && !document.activeElement.matches('input')) render(); }, 3000);
-show();
-
+$('search').oninput = render;
