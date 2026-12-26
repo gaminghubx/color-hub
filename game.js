@@ -6,6 +6,9 @@ function setMode(s) {
   signup = s;
   $('tLogin').classList.toggle('on', !s); $('tSign').classList.toggle('on', s);
   $('aName').classList.toggle('hide', !s); $('aName').required = s;
+    $('silverBox').classList.toggle('hide', lv.cur.n < 2);
+  $('tgLink').href = TELEGRAM_LINK;
+
   $('aBtn').textContent = s ? 'Sign Up' : 'Login'; $('aMsg').textContent = '';
 }
 $('tLogin').onclick = () => setMode(false);
