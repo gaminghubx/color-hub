@@ -1,1 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color Prediction | Fun Game</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><b>🎨 Color Prediction</b><span id="who"></span></header>
+
+<main>
+  <!-- Login / Sign up -->
+  <section id="auth" class="box">
+    <div class="tabs"><button id="tLogin" class="on">Login</button><button id="tSign">Sign Up</button></div>
+    <form id="authForm">
+      <input id="aName" placeholder="Your name" class="hide">
+      <input id="aEmail" type="email" placeholder="Email" required>
+      <input id="aPass" type="password" placeholder="Password (min 4)" required minlength="4">
+      <button class="btn" id="aBtn">Login</button>
+      <p id="aMsg" class="msg"></p>
+    </form>
+    <p class="small">New users get <b>30 free coins</b>.</p>
+  </section>
+
+  <!-- Game -->
+  <section id="game" class="hide">
+    <div class="box row">
+      <div><small>Balance</small><h2 id="bal">0</h2><small>coins</small></div>
+      <div class="right"><small>Round <span id="rid"></span></small><h2 id="timer">00</h2><small>seconds left</small></div>
+    </div>
+
+    <div class="box">
+      <div class="colors">
+        <button class="pick green" data-p="green">Green<br><small>x2</small></button>
+        <button class="pick violet" data-p="violet">Violet<br><small>x4.5</small></button>
+        <button class="pick red" data-p="red">Red<br><small>x2</small></button>
+      </div>
+      <div class="nums" id="nums"></div>
+      <p class="small">Number: x9</p>
+      <div class="amt">
+        <span>Coins:</span>
+        <button data-a="1">1</button><button data-a="5">5</button><button data-a="10">10</button>
+        <input id="amt" type="number" min="1" value="1">
+      </div>
+      <p>Selected: <b id="sel">none</b></p>
+      <button class="btn" id="betBtn">Place Bet</button>
+      <p id="gMsg" class="msg"></p>
+    </div>
+
+    <div class="box"><h3>Last Results</h3><div id="results" class="results"></div></div>
+    <div class="box"><h3>My Bets</h3><table><thead><tr><th>Round</th><th>Pick</th><th>Coins</th><th>Result</th><th>Win</th></tr></thead><tbody id="myBets"></tbody></table></div>
+    <div class="box"><h3>🏆 Leaderboard</h3><ol id="board"></ol></div>
+    <button class="btn ghost" id="logout">Logout</button>
+  </section>
+</main>
+
+<footer>Only for fun. Coins have no money value and cannot be bought, sold or withdrawn.</footer>
+<script src="common.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
 
