@@ -11,18 +11,31 @@
 <header class="top"><b>🛠 Admin Panel</b><a href="index.html">Game</a></header>
 <main>
   <section id="login" class="box">
-    <h3 id="lTitle">Admin Login</h3>
+    <h3>Admin Login</h3>
     <form id="lForm">
-      <input id="lPass" type="password" placeholder="chetan123" required minlength="4">
-      <button class="btn" id="lBtn">Login</button>
+      <input id="lEmail" type="email" placeholder="Admin email" required>
+      <input id="lPass" type="password" placeholder="Password" required>
+      <button class="btn">Login</button>
       <p id="lMsg" class="msg"></p>
     </form>
+    <p class="small">First create your account on the game page (Sign Up), then login here.</p>
+  </section>
+
+  <section id="verify" class="box hide">
+    <h3>Verify your email</h3>
+    <p>Admin email <b id="vEmail"></b> is not verified yet.</p>
+    <p class="small">Click below. Open the email from Firebase (check Spam too) and click the link.</p><br>
+    <button class="btn" id="vSend">Send verification email</button><br><br>
+    <button class="btn ghost" id="vDone">I have verified</button>
+    <button class="btn ghost" id="vOut">Logout</button>
+    <p id="vMsg" class="msg"></p>
   </section>
 
   <section id="panel" class="hide">
+    <p id="pMsg" class="msg"></p>
     <div class="stats">
       <div class="box"><small>Users</small><h2 id="sUsers">0</h2></div>
-      <div class="box"><small>Total bets</small><h2 id="sBets">0</h2></div>
+      <div class="box"><small>Recent bets</small><h2 id="sBets">0</h2></div>
       <div class="box"><small>Coins with users</small><h2 id="sCoins">0</h2></div>
     </div>
 
@@ -35,9 +48,10 @@
     </div>
 
     <div class="box">
-      <h3>Users</h3>
+      <h3>All Users</h3>
+      <input id="search" placeholder="Search name or email">
       <div class="scroll"><table>
-        <thead><tr><th>Name</th><th>Email</th><th>Coins</th><th>Add coins</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Coins</th><th>Played</th><th>Add coins</th><th>Actions</th></tr></thead>
         <tbody id="uList"></tbody>
       </table></div>
     </div>
@@ -49,9 +63,7 @@
     <button class="btn ghost" id="out">Logout</button>
   </section>
 </main>
-<footer>Demo version: data is saved only in this browser.</footer>
-<script src="common.js"></script>
-<script src="admin.js"></script>
+<footer>Only for fun. Coins have no money value.</footer>
+<script type="module" src="admin.js"></script>
 </body>
 </html>
-
