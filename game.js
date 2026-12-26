@@ -65,4 +65,11 @@ onAuthStateChanged(auth, user => {
   unsubs.push(onSnapshot(query(collection(db, 'results'), orderBy('created', 'desc'), limit(10)), s => {
     results = s.docs.map(d => d.data()); render();
   }, err));
-  unsubs.push(onSnapshot(query(collection(db, 'users'), orderBy('coins', 'desc'
+  unsubs.push(onSnapshot(query(collection(db, 'results'), orderBy('created', 'desc'), limit(10)), s => {
+    results = s.docs.map(d => d.data()); render();
+  }, err));
+  unsubs.push(onSnapshot(query(collection(db, 'users'), orderBy('coins', 'desc'), limit(10)), s => {
+    board = s.docs.map(d => d.data()).filter(x => !x.blocked).slice(0, 5); render();
+  }, err));
+});
+
