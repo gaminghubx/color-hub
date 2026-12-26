@@ -34,7 +34,7 @@ async function start(user) {
   const err = e => { $('pMsg').textContent = 'Database error: ' + e.code + '. Check the Firestore rules.'; };
   unsubs.push(onSnapshot(collection(db, 'users'), s => { usersList = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err));
   unsubs.push(onSnapshot(collection(db, 'emails'), s => { emails = Object.fromEntries(s.docs.map(d => [d.id, d.data().email])); render(); }, err));
-  unsubs.push(onSnapshot(query(collection(db, 'bets'), orderBy('time', 'desc'), limit(500)), s => { bets = s.docs.map(d => d.data()); render(); }, err));
+  unsubs.push(onSnapshot(query(collection(db, 'bets'), orderBy('time', 'desc')), s => { bets = s.docs.map(d => d.data()); render(); }, err));
   unsubs.push(onSnapshot(query(collection(db, 'results'), orderBy('created', 'desc'), limit(15)), s => { results = s.docs.map(d => d.data()); render(); }, err));
   unsubs.push(onSnapshot(doc(db, 'config', 'settings'), s => { $('roundSec').value = String(s.data()?.roundSec || 30); }, err));
 }
@@ -62,24 +62,44 @@ async function act(id, what) {
   }
 }
 
+// Win / loss totals per player, from finished bets.
+function statsByUser() {
+  const m = {};
+  for (const b of bets) {
+    if (!b.done) continue;
+    const x = m[b.uid] || (m[b.uid] = { bet: 0, won: 0, wins: 0, losses: 0 });
+    x.bet += b.amt; x.won += b.win || 0;
+    if (b.win) x.wins++; else x.losses++;
+  }
+  return m;
+}
+const net = n => `<span class="${n > 0 ? 'win' : n < 0 ? 'lose' : ''}">${n > 0 ? '+' : ''}${n}</span>`;
+
 function render() {
+  const st = statsByUser(), all = Object.values(st);
+  const totBet = all.reduce((a, x) => a + x.bet, 0), totWon = all.reduce((a, x) => a + x.won, 0);
   $('sUsers').textContent = usersList.length;
-  $('sBets').textContent = bets.length + (bets.length === 500 ? '+' : '');
+  $('sBets').textContent = bets.length;
   $('sCoins').textContent = usersList.reduce((a, x) => a + (x.coins || 0), 0);
+  $('sBet').textContent = totBet;
+  $('sWon').textContent = totWon;
+  $('sNet').innerHTML = net(totWon - totBet);
   const q = $('search').value.trim().toLowerCase();
   // Don't redraw the table while the admin is typing coins in it.
   if (!document.activeElement?.closest?.('#uList')) $('uList').innerHTML = usersList
     .filter(x => !q || (x.name || '').toLowerCase().includes(q) || (emails[x.id] || '').includes(q))
     .sort((a, b) => (b.joined?.toMillis?.() || 0) - (a.joined?.toMillis?.() || 0))
     .map(x => `<tr class="${x.blocked ? 'blocked' : ''}">
-      <td>${esc(x.name)}</td><td>${esc(emails[x.id] || '-')}</td><td>${x.coins}</td><td>${x.played || 0}</td>
+      <td>${esc(x.name)}</td><td>${esc(emails[x.id] || '-')}</td><td><b>${x.coins}</b></td><td>${x.played || 0}</td>
+      <td>${st[x.id]?.won || 0} <small>(${st[x.id]?.wins || 0}W / ${st[x.id]?.losses || 0}L)</small></td>
+      <td>${net((st[x.id]?.won || 0) - (st[x.id]?.bet || 0))}</td>
       <td><input type="number" min="1" style="width:70px" data-add="${x.id}"> <button data-e="${x.id}" data-w="add">Add</button></td>
       <td><button data-e="${x.id}" data-w="block">${x.blocked ? 'Unblock' : 'Block'}</button>
           <button data-e="${x.id}" data-w="reset">Reset to ${START_COINS}</button>
           <button data-e="${x.id}" data-w="delete">Delete</button>
           ${owner ? `<button data-e="${x.id}" data-w="admin">${admins.has(x.id) ? 'Remove admin' : 'Make admin'}</button>` : ''}
           ${admins.has(x.id) ? '<small> · admin</small>' : ''}</td></tr>`).join('')
-    || '<tr><td colspan="6">No users yet.</td></tr>';
+    || '<tr><td colspan="8">No users yet.</td></tr>';
   document.querySelectorAll('#uList button').forEach(b => b.onclick = () => act(b.dataset.e, b.dataset.w));
   $('rList').innerHTML = results.map(r => {
     const rb = bets.filter(b => b.s === r.s && b.p === r.p);
