@@ -87,4 +87,4 @@ function levelOf(played) {
 }
 
 // Telegram link shown to players from Level 2 (Silver). Replace with your own link.
-const TELEGRAM_LINK = 'https://t.me/TUMHARA_USERNAME';
+const TELEGRAM_LINK = 'https://t.me/GaminghubxCS';
