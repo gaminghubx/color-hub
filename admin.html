@@ -1,1 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin Panel | Color Prediction</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><b>🛠 Admin Panel</b><a href="index.html">Game</a></header>
+<main>
+  <section id="login" class="box">
+    <h3 id="lTitle">Admin Login</h3>
+    <form id="lForm">
+      <input id="lPass" type="password" placeholder="Admin password" required minlength="4">
+      <button class="btn" id="lBtn">Login</button>
+      <p id="lMsg" class="msg"></p>
+    </form>
+  </section>
+
+  <section id="panel" class="hide">
+    <div class="stats">
+      <div class="box"><small>Users</small><h2 id="sUsers">0</h2></div>
+      <div class="box"><small>Total bets</small><h2 id="sBets">0</h2></div>
+      <div class="box"><small>Coins with users</small><h2 id="sCoins">0</h2></div>
+    </div>
+
+    <div class="box">
+      <h3>Settings</h3>
+      <label>Round time:
+        <select id="roundSec"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="180">3 minutes</option></select>
+      </label>
+      <p class="small">Results are always random. Admin cannot choose them.</p>
+    </div>
+
+    <div class="box">
+      <h3>Users</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Name</th><th>Email</th><th>Coins</th><th>Add coins</th><th>Actions</th></tr></thead>
+        <tbody id="uList"></tbody>
+      </table></div>
+    </div>
+
+    <div class="box">
+      <h3>Recent Rounds</h3>
+      <table><thead><tr><th>Round</th><th>Result</th><th>Players</th><th>Coins bet</th><th>Coins won</th></tr></thead><tbody id="rList"></tbody></table>
+    </div>
+    <button class="btn ghost" id="out">Logout</button>
+  </section>
+</main>
+<footer>Demo version: data is saved only in this browser.</footer>
+<script src="common.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
 
