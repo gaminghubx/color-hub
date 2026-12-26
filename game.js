@@ -6,9 +6,6 @@ function setMode(s) {
   signup = s;
   $('tLogin').classList.toggle('on', !s); $('tSign').classList.toggle('on', s);
   $('aName').classList.toggle('hide', !s); $('aName').required = s;
-    $('silverBox').classList.toggle('hide', lv.cur.n < 2);
-  $('tgLink').href = TELEGRAM_LINK;
-
   $('aBtn').textContent = s ? 'Sign Up' : 'Login'; $('aMsg').textContent = '';
 }
 $('tLogin').onclick = () => setMode(false);
@@ -49,11 +46,13 @@ $('betBtn').onclick = () => {
   if (!(amt >= 1)) return msg('Enter at least 1 coin.');
   if (amt > u[me].coins) return msg('Not enough coins.');
   if (r.left <= 5) return msg('Betting closed for this round. Wait for the next one.');
-  u[me].coins -= amt; saveUsers(u);
+  const before = levelOf(u[me].played).cur.n;
+  u[me].coins -= amt; u[me].played = (u[me].played || 0) + amt; saveUsers(u);
+  const after = levelOf(u[me].played).cur;
   const bets = DB.get('bets', []);
   bets.push({ user: me, key: r.key, pick, amt, done: false, time: Date.now() });
   DB.set('bets', bets);
-  msg(`Bet placed: ${amt} coins on ${pick}.`); render();
+  msg(`Bet placed: ${amt} coins on ${pick}.` + (after.n > before ? ` 🎉 Level ${after.n} (${after.name}) unlocked!` : '')); render();
 };
 
 function render() {
@@ -62,6 +61,12 @@ function render() {
   if (!u[me] || u[me].blocked) { me = null; DB.set('session', null); return show(); }
   $('who').textContent = u[me].name;
   $('bal').textContent = u[me].coins;
+  const lv = levelOf(u[me].played), played = u[me].played || 0;
+  $('lvl').textContent = `Level ${lv.cur.n} · ${lv.cur.name}`;
+  $('lvlBar').style.width = lv.next ? Math.min(100, (played - lv.cur.need) / (lv.next.need - lv.cur.need) * 100) + '%' : '100%';
+  $('silverBox').classList.toggle('hide', lv.cur.n < 2);
+  $('tgLink').href = TELEGRAM_LINK;
+  $('lvlTxt').textContent = lv.next ? `Play ${lv.next.need - played} more coins to unlock Level ${lv.next.n} (${lv.next.name})` : 'Max level reached!';
   $('rid').textContent = r.p;
   $('timer').textContent = String(r.left).padStart(2, '0');
   $('timer').classList.toggle('closing', r.left <= 5);
@@ -75,7 +80,7 @@ function render() {
      <td>${b.done ? b.result : 'waiting'}</td><td class="${b.done ? (b.win ? 'win' : 'lose') : ''}">${b.done ? (b.win ? '+' + b.win : '0') : '-'}</td></tr>`).join('');
 
   $('board').innerHTML = Object.values(u).filter(x => !x.blocked).sort((a, b) => b.coins - a.coins).slice(0, 5)
-    .map(x => `<li>${esc(x.name)} <b>${x.coins}</b></li>`).join('');
+    .map(x => `<li>${esc(x.name)} <small>L${levelOf(x.played).cur.n}</small> <b>${x.coins}</b></li>`).join('');
 }
 
 function show() {
@@ -86,4 +91,3 @@ function show() {
 }
 setInterval(() => { if (me) render(); }, 1000);
 show();
-
