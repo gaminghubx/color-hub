@@ -71,5 +71,8 @@ function dot(n) {
   return colorsOf(n).map(c => `<i class="dot ${c}"></i>`).join('');
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+// Telegram link shown to players from Level 2 (Silver). Replace with your own link.
+const TELEGRAM_LINK = 'https://t.me/TUMHARA_USERNAME';
+
 
 
