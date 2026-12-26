@@ -1,7 +1,14 @@
-let me = DB.get('session', null), signup = false, pick = null;
+import { auth, db, START_COINS, TELEGRAM_LINK, roundInfo, ended, colorsOf, payout, ensureResult, levelOf, dot, esc, authError } from './firebase.js';
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { doc, setDoc, onSnapshot, collection, query, where, orderBy, limit, runTransaction, serverTimestamp, increment } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
 const $ = id => document.getElementById(id);
+let me = null, profile = null, roundSec = 30, pick = null, myBets = [], results = [], board = [];
+let unsubs = [], lastP = null, busy = false;
+const settling = new Set();
 
 // ---------- Login / Sign up ----------
+let signup = false;
 function setMode(s) {
   signup = s;
   $('tLogin').classList.toggle('on', !s); $('tSign').classList.toggle('on', s);
@@ -13,81 +20,49 @@ $('tSign').onclick = () => setMode(true);
 
 $('authForm').onsubmit = async e => {
   e.preventDefault();
-  const email = $('aEmail').value.trim().toLowerCase(), h = await hash($('aPass').value), u = users();
-  if (signup) {
-    if (u[email]) return $('aMsg').textContent = 'This email is already registered.';
-    // One account per device: remember the account created on this device.
-    const dev = DB.get('device_account', null);
-    if (dev && u[dev]) return $('aMsg').textContent = 'An account was already created on this device. Please login.';
-    u[email] = { name: $('aName').value.trim(), pass: h, coins: START_COINS, blocked: false, joined: Date.now() };
-    saveUsers(u); DB.set('device_account', email);
-  } else {
-    if (!u[email] || u[email].pass !== h) return $('aMsg').textContent = 'Wrong email or password.';
-  }
-  if (u[email].blocked) return $('aMsg').textContent = 'Your account is blocked by admin.';
-  me = email; DB.set('session', me); show();
+  const email = $('aEmail').value.trim().toLowerCase(), pass = $('aPass').value, msg = t => $('aMsg').textContent = t;
+  $('aBtn').disabled = true; msg('Please wait...');
+  try {
+    if (signup) {
+      if (localStorage.getItem('cp_device_uid')) { msg('An account was already created on this device. Please login.'); return; }
+      const name = $('aName').value.trim().slice(0, 30);
+      const cred = await createUserWithEmailAndPassword(auth, email, pass);
+      await setDoc(doc(db, 'users', cred.user.uid), { name, coins: START_COINS, played: 0, blocked: false, joined: serverTimestamp() });
+      await setDoc(doc(db, 'emails', cred.user.uid), { email: cred.user.email });
+      localStorage.setItem('cp_device_uid', cred.user.uid);
+    } else {
+      await signInWithEmailAndPassword(auth, email, pass);
+    }
+    msg('');
+  } catch (err) { msg(authError(err.code)); }
+  finally { $('aBtn').disabled = false; }
 };
-$('logout').onclick = () => { me = null; DB.set('session', null); show(); };
+$('logout').onclick = () => signOut(auth);
 
-// ---------- Game ----------
-$('nums').innerHTML = [...Array(10).keys()].map(n =>
-  `<button class="pick num ${colorsOf(n).join(' ')}" data-p="${n}">${n}</button>`).join('');
-document.querySelectorAll('.pick').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.pick').forEach(x => x.classList.remove('chosen'));
-  b.classList.add('chosen'); pick = b.dataset.p; $('sel').textContent = pick;
-});
-document.querySelectorAll('.amt button').forEach(b => b.onclick = () => $('amt').value = b.dataset.a);
-
-$('betBtn').onclick = () => {
-  const u = users(), r = curRound(), amt = Math.floor(Number($('amt').value));
-  const msg = t => $('gMsg').textContent = t;
-  if (u[me].blocked) return msg('Your account is blocked.');
-  if (pick === null) return msg('Choose a color or number first.');
-  if (!(amt >= 1)) return msg('Enter at least 1 coin.');
-  if (amt > u[me].coins) return msg('Not enough coins.');
-  if (r.left <= 5) return msg('Betting closed for this round. Wait for the next one.');
-  const before = levelOf(u[me].played).cur.n;
-  u[me].coins -= amt; u[me].played = (u[me].played || 0) + amt; saveUsers(u);
-  const after = levelOf(u[me].played).cur;
-  const bets = DB.get('bets', []);
-  bets.push({ user: me, key: r.key, pick, amt, done: false, time: Date.now() });
-  DB.set('bets', bets);
-  msg(`Bet placed: ${amt} coins on ${pick}.` + (after.n > before ? ` 🎉 Level ${after.n} (${after.name}) unlocked!` : '')); render();
-};
-
-function render() {
-  settle();
-  const u = users(), r = curRound();
-  if (!u[me] || u[me].blocked) { me = null; DB.set('session', null); return show(); }
-  $('who').textContent = u[me].name;
-  $('bal').textContent = u[me].coins;
-  const lv = levelOf(u[me].played), played = u[me].played || 0;
-  $('lvl').textContent = `Level ${lv.cur.n} · ${lv.cur.name}`;
-  $('lvlBar').style.width = lv.next ? Math.min(100, (played - lv.cur.need) / (lv.next.need - lv.cur.need) * 100) + '%' : '100%';
-  $('silverBox').classList.toggle('hide', lv.cur.n < 2);
-  $('tgLink').href = TELEGRAM_LINK;
-  $('lvlTxt').textContent = lv.next ? `Play ${lv.next.need - played} more coins to unlock Level ${lv.next.n} (${lv.next.name})` : 'Max level reached!';
-  $('rid').textContent = r.p;
-  $('timer').textContent = String(r.left).padStart(2, '0');
-  $('timer').classList.toggle('closing', r.left <= 5);
-  $('betBtn').disabled = r.left <= 5;
-
-  $('results').innerHTML = recentResults(10).map(x =>
-    `<div><span>${x.key.split(':')[1]}</span><b>${x.n}</b>${dot(x.n)}</div>`).join('') || '<p class="small">No results yet.</p>';
-
-  $('myBets').innerHTML = DB.get('bets', []).filter(b => b.user === me).slice(-15).reverse().map(b =>
-    `<tr><td>${b.key.split(':')[1]}</td><td>${esc(b.pick)}</td><td>${b.amt}</td>
-     <td>${b.done ? b.result : 'waiting'}</td><td class="${b.done ? (b.win ? 'win' : 'lose') : ''}">${b.done ? (b.win ? '+' + b.win : '0') : '-'}</td></tr>`).join('');
-
-  $('board').innerHTML = Object.values(u).filter(x => !x.blocked).sort((a, b) => b.coins - a.coins).slice(0, 5)
-    .map(x => `<li>${esc(x.name)} <small>L${levelOf(x.played).cur.n}</small> <b>${x.coins}</b></li>`).join('');
-}
-
-function show() {
-  $('auth').classList.toggle('hide', !!me);
-  $('game').classList.toggle('hide', !me);
-  $('who').textContent = '';
-  if (me) render();
-}
-setInterval(() => { if (me) render(); }, 1000);
-show();
+// ---------- Live data ----------
+onAuthStateChanged(auth, user => {
+  unsubs.forEach(u => u()); unsubs = []; me = user; profile = null;
+  $('auth').classList.toggle('hide', !!user);
+  $('game').classList.toggle('hide', true);
+  if (!user) return;
+  const err = e => { $('gMsg').textContent = 'Database error: ' + e.code; };
+  unsubs.push(onSnapshot(doc(db, 'users', user.uid), s => {
+    if (!s.exists()) {
+      // New sign up: profile is being created. If it never appears, the admin deleted it.
+      setTimeout(() => { if (!profile && me) { $('aMsg').textContent = 'This account was removed by admin.'; signOut(auth); } }, 5000);
+      return;
+    }
+    profile = s.data();
+    if (profile.blocked) { $('aMsg').textContent = 'Your account is blocked by admin.'; signOut(auth); return; }
+    $('game').classList.remove('hide'); render();
+  }, err));
+  unsubs.push(onSnapshot(doc(db, 'config', 'settings'), s => { roundSec = s.data()?.roundSec || 30; render(); }, () => {}));
+  unsubs.push(onSnapshot(query(collection(db, 'bets'), where('uid', '==', user.uid)), s => {
+    myBets = s.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.time?.toMillis?.() || Date.now()) - (a.time?.toMillis?.() || Date.now()));
+    render();
+  }, err));
+  unsubs.push(onSnapshot(query(collection(db, 'results'), orderBy('created', 'desc'), limit(10)), s => {
+    results = s.docs.map(d => d.data()); render();
+  }, err));
+  unsubs.push(onSnapshot(query(collection(db, 'users'), orderBy('coins', 'desc'
