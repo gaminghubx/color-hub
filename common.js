@@ -70,5 +70,6 @@ function recentResults(limit) {
 function dot(n) {
   return colorsOf(n).map(c => `<i class="dot ${c}"></i>`).join('');
 }
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '"', "'": ''' }[c]));
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+
 
